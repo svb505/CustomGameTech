@@ -1,4 +1,4 @@
-#This repo contains my own methods for working with:
+## This repo contains my own methods for working with:
 - SQL data bases, 
 - GUI in ImGui Library,
 - reading/rendering .obj models,
