@@ -8,7 +8,6 @@
 - game input,
 - lighting,
 - JSON parcer,
-- working with
 - sound with OpenAL library,
 - profiler,
 - texture loader,
