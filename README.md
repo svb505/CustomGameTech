@@ -1,0 +1,14 @@
+#This repo contains my own methods for working with:
+- SQL data bases, 
+- GUI in ImGui Library,
+- reading/rendering .obj models,
+- logger, AABB collisions, 
+- render with shaders,
+- game input,
+-lighting,
+- JSON parcer,
+- working with
+- sound with OpenAL library,
+- profiler,
+- texture loader,
+- HUD/world text renderer.
