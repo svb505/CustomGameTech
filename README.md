@@ -2,10 +2,11 @@
 - SQL data bases, 
 - GUI in ImGui Library,
 - reading/rendering .obj models,
-- logger, AABB collisions, 
+- logger,
+- AABB collisions, 
 - render with shaders,
 - game input,
--lighting,
+- lighting,
 - JSON parcer,
 - working with
 - sound with OpenAL library,
