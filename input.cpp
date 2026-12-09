@@ -5,11 +5,24 @@
 #include <cmath>
 #include "camera.h"
 #include "variables.h"
-#include "drone.h"
+#include "marketSystem.h"
 #include "svbmath.h"
 #include "sound.h"
 #include "actions.h"
 
+void toggleFullscreen(GLFWwindow* window) {
+    fullscreen = !fullscreen;
+
+    if (fullscreen) {
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+
+        glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+    }
+    else {
+        glfwSetWindowMonitor(window, nullptr, 100, 100, 1280, 720, GLFW_DONT_CARE);
+    }
+}
 inline bool isDown(GLFWwindow* w, int key) {
     return glfwGetKey(w, key) == GLFW_PRESS;
 }
@@ -20,7 +33,7 @@ inline bool isPressed(GLFWwindow* w, int key, bool& prev) {
     return result;
 }
 
-void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
+void processInput(GLFWwindow* window, Camera& cam, MarketSystem& drone,float dt,
     svbmath::Vec3 point, Sound& sound) {
     cam.getOldCamPos() = cam.getCamPos();
 
@@ -41,9 +54,12 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
 
     static bool prevAlt = false;
     static bool prevE = false;
+    static bool prevF11 = false;
 
     bool pressE = isPressed(window, GLFW_KEY_E, prevE);
 
+    iInWalking = false;
+    
     if (pressE) {
         if (canDrawEquipModel && placeObj) {
             drone.addPlacedObj(objName, point);
@@ -51,18 +67,15 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
             canDrawEquipModel = false;
             objName.clear();
             placeObj = false;
+            raiseTheArms = false;
         }
         else if (!canDrawEquipModel && canTakeObj) {
             auto& boxes = drone.getOrderEquip();
 
             for (auto& box : boxes) {
-                if (!box.render)
-                    continue;
+                if (!box.render) continue;
 
-                if (!canInteract(cam.getCamPos(),
-                    cam.getCamForward(),
-                    box.pos,
-                    4.0f))
+                if (!canInteract(cam.getCamPos(),cam.getCamForward(), box.pos, 4.0f))
                     continue;
 
                 if (box.currentIndex >= 0 &&
@@ -71,6 +84,7 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
                     objName = box.equip[box.currentIndex];
                     ++box.currentIndex;
 
+                    raiseTheArms = true;
                     canDrawEquipModel = true;
                     break;
                 }
@@ -81,12 +95,15 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
             canCreateDrone = false;
             objName = getStringFromJson("DRONE_Assemblee");
             canDrawEquipModel = true;
+            raiseTheArms = true;
         }
     }
     if (isPressed(window, GLFW_KEY_LEFT_ALT, prevAlt)) hideCursor = !hideCursor;
     if (isDown(window, GLFW_KEY_LEFT_SHIFT)) currentSpeed *= 2;
     if (isDown(window, GLFW_KEY_ESCAPE)) glfwSetWindowShouldClose(window, true);
     if (isDown(window, GLFW_KEY_W)) {
+        iInWalking = true;
+
         auto& src = sound.sources["Steps"];
 
         ALint state;
@@ -106,6 +123,8 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
         pos.z += forwardZ * currentSpeed * dt;
     }
     if (isDown(window, GLFW_KEY_S)) {
+        iInWalking = true;
+
         auto& src = sound.sources["Steps"];
 
         ALint state;
@@ -124,6 +143,8 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
         pos.z -= forwardZ * currentSpeed * dt;
     }
     if (isDown(window, GLFW_KEY_A)) {
+        iInWalking = true;
+
         auto& src = sound.sources["Steps"];
 
         ALint state;
@@ -142,6 +163,8 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
         pos.z += rightZ * currentSpeed * dt;
     }
     if (isDown(window, GLFW_KEY_D)) {
+        iInWalking = true;
+
         auto& src = sound.sources["Steps"];
 
         ALint state;
@@ -159,4 +182,9 @@ void processInput(GLFWwindow* window, Camera& cam, FPVDrone& drone,float dt,
         pos.x -= rightX * currentSpeed * dt;
         pos.z -= rightZ * currentSpeed * dt;
     }
+    if (isPressed(window, GLFW_KEY_F11, prevF11)) toggleFullscreen(window);
+    if (isDown(window, GLFW_KEY_G)) {
+        auto p = cam.getCamPos();
+        std::cout << p.x << " " << p.y << " " << p.z << "\n";
+    };
 }

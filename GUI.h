@@ -4,7 +4,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 #include "variables.h"
-#include "drone.h"
+#include "marketSystem.h"
 #include <algorithm>
 #include "database.h"
 #include "jsonParcer.h"
@@ -17,6 +17,7 @@
 #include "Sound.h"
 #include "texture.h"
 #include "statistick.h"
+#include "logger.h"
 
 class GUI {
 private:
@@ -33,6 +34,7 @@ private:
 	bool showDev = false;
 	bool showOther = false;
 	bool showStat = false;
+	bool recoveryStat = false;
 
 	float minValue = 0.0f;
 	float maxValue = 2000.0f;
@@ -46,7 +48,7 @@ private:
 	const ImVec4 colAccent = ImVec4(0.40f, 0.70f, 1.00f, 1.0f);
 	const ImVec4 colDim = ImVec4(0.60f, 0.60f, 0.65f, 1.0f);
 
-	static float getCost(const std::string& key,FPVDrone& drone) {
+	static float getCost(const std::string& key,MarketSystem& drone) {
 		const auto& prices = drone.getEquipPrice();
 		auto it = prices.find(key);
 		return it != prices.end() ? it->second : 0.0f;
@@ -71,11 +73,9 @@ private:
 			returnStringFromLang("SELL_PRICE").c_str(), price,
 			returnStringFromLang("MARKUP").c_str(), markup);
 
-		// Слайдер; в тексте на самом слайдере — лучшая цена
 		const std::string fmt = std::format("%.0f   ({}: {:.0f})", lang[currLang]["BEST_PRICE"].get<std::string>().c_str(), best);
 		ImGui::SliderFloat(id, &price, minV, maxV, fmt.c_str());
 
-		// Маркер лучшей цены на шкале слайдера
 		const ImVec2 rmin = ImGui::GetItemRectMin();
 		const ImVec2 rmax = ImGui::GetItemRectMax();
 		const float grab = ImGui::GetStyle().GrabMinSize;
@@ -164,7 +164,7 @@ public:
 		);
 
 		if (!font) {
-			std::cout << "ERROR: Failed to load res/ARIAL.ttf\n";
+			LOG_ERROR("ERROR: Failed to load res/ARIAL.ttf");
 			io.Fonts->AddFontDefault();
 		}
 
@@ -207,6 +207,22 @@ public:
 				ImGui::TextColored(colDim, returnStringFromLang("SEC_SYS_BUYED").c_str());
 			}
 
+			ImGui::Text(returnStringFromLang("MAX_RENDER").c_str());
+
+			ImGui::PushItemWidth(250.0f);
+			ImGui::SliderFloat("##MAX_RENDER_DIST", &MAX_RENDER_DIST,
+				0.0f, 100.0f);
+			ImGui::PopItemWidth();
+
+			ImGui::Text(returnStringFromLang("MOUSE_SENS").c_str());
+
+			ImGui::PushItemWidth(250.0f);
+			ImGui::SliderFloat("##MOUSE_SENS", &sensitivity,
+				0.0f, 20.0f);
+			ImGui::PopItemWidth();
+
+			
+
 			ImGui::PopItemWidth();
 		}
 
@@ -237,7 +253,7 @@ public:
 			ImGui::Spacing();
 			
 
-			ImGui::Text(std::format("{}: {} - {}:{:.0f}", dayString, day, heure, seconds).c_str());
+			ImGui::Text(std::format("{}: {} - {}:{:.0f}", dayString, day, hour, seconds).c_str());
 			ImGui::Dummy({ 0.0f, 10.0f });
 
 			ImGui::Text(std::format("{}: {}", sallesForDayString, sallesForDay).c_str());
@@ -262,8 +278,8 @@ public:
 		ImGui::End();
 		popStyle();
 	}
-	void renderMainWindow(FPS& fps, FPVDrone& drone, BuildingSettings& build) {
-		auto comp = drone.getComp();
+	void renderMainWindow(FPS& fps, MarketSystem& market, BuildingSettings& build) {
+		auto comp = market.getComp();
 
 		pushStyle();
 
@@ -272,7 +288,7 @@ public:
 		ImGui::Begin(returnStringFromLang("MAIN_WIN").c_str());
 
 		ImGui::Checkbox(returnStringFromLang("OPEN_STORE").c_str(), &isOpen);
-		ImGui::Checkbox("Set winter mode", &isWinter);
+		ImGui::Checkbox(returnStringFromLang("WINTER_MODE").c_str(), &isWinter);
 
 		sectionTitle(returnStringFromLang("WINDOWS").c_str());
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
@@ -287,19 +303,20 @@ public:
 			toggleSmall(returnStringFromLang("PERF").c_str(), showPerformance, false);
 			toggleSmall(returnStringFromLang("PRICE").c_str(), showPrices, true);
 			toggleSmall(returnStringFromLang("NAMES").c_str(), showNames, true);
-			toggleSmall(returnStringFromLang("STATISTICK").c_str(), showStat, true);
-			toggleSmall(returnStringFromLang("OTHER").c_str(), showOther, false);
+			toggleSmall(returnStringFromLang("STATISTICK").c_str(), showStat, false);
+			toggleSmall(returnStringFromLang("RECOVERY_LANG").c_str(), recoveryStat, true);
+			toggleSmall(returnStringFromLang("OTHER").c_str(), showOther, true);
 
 			if (getBoolFromJson("DEVMODE"))
 				toggleSmall("DEV WINDOW", showDev, false);
 		}
 
-		ImGui::BeginDisabled(!drone.getPlacedEquip().empty() || canTakeObj);
+		ImGui::BeginDisabled(!market.getPlacedEquip().empty() || canTakeObj);
 
 		if (ImGui::Combo(returnStringFromLang("SLCT_LANG").c_str(), &idxLang, langs.data(), langs.size())) {
 			currLang = langs[idxLang];
 			changePlayerConfig("CURR_LANG", currLang, "config.json");
-			drone.reInitListes();
+			market.reInitListes();
 		}
 
 		ImGui::EndDisabled();
@@ -343,7 +360,7 @@ public:
 
 		popStyle();
 	}
-	void renderBuyingWindow(FPVDrone& drone, BuildingSettings& build, const float& spacing) {
+	void renderBuyingWindow(MarketSystem& market, BuildingSettings& build, const float& spacing) {
 		if (!buyingWin) return;
 		
 		pushStyle();
@@ -352,7 +369,7 @@ public:
 		ImGui::SetNextWindowSize(ImVec2(350.0f, 650.0f), ImGuiCond_FirstUseEver);
 
 		if (ImGui::Begin(returnStringFromLang("WIN_COMM").c_str(), &buyingWin)) {
-			auto equip = drone.getEquipPrice();
+			auto equip = market.getEquipPrice();
 
 			ImGui::Text(returnStringFromLang("PROD_IN_CARD").c_str());
 			ImGui::SameLine();
@@ -369,13 +386,13 @@ public:
 			const float btnWidth = (ImGui::GetContentRegionAvail().x - spacing) * 0.5f;
 
 			for (const auto& [key, value] : equip) {
-				const auto& typeComponents = drone.getEquipTypes()[type];
+				const auto& typeComponents = market.getEquipTypes()[type];
 
 				if (std::ranges::find(typeComponents, key) == typeComponents.end()) continue;
 
 				ImGui::PushID(key.c_str());
 
-				ImGui::ImageButton(key.c_str(), (ImTextureID)(intptr_t)drone.returnCompPreview(key),
+				ImGui::ImageButton(key.c_str(), (ImTextureID)(intptr_t)market.returnCompPreview(key),
 					ImVec2(60, 60));
 
 				if (std::ranges::find(card, key) != card.end()) ImGui::TextColored(colGreen, "%s - %.1f$", key.c_str(), value);
@@ -411,7 +428,7 @@ public:
 
 					for (auto& p : getDataForPlayer().players) myBalance = p.balance;
 
-					drone.sendPackage(card, build);
+					market.sendPackage(card, build);
 					card.clear();
 				}
 				else ImGui::TextColored(colRed, returnStringFromLang("NOT_ENOUGH_MONEY").c_str());
@@ -459,7 +476,7 @@ public:
 		ImGui::End();
 		popStyle();
 	}
-	void renderPricesWindow(FPVDrone& drone) {
+	void renderPricesWindow(MarketSystem& market) {
 		if (!showPrices) return;
 
 		pushStyle();
@@ -480,22 +497,22 @@ public:
 			ImGui::PushItemWidth(-FLT_MIN);
 
 			priceSlider(returnStringFromLang("ENTER_PRICE_FOR_DRN_BUY").c_str(),
-				"##p1", priceForT1, getCost(drone.getBaseEquip()[7], drone), minValue, maxValue);
+				"##p1", priceForT1, getCost(market.getBaseEquip()[7], market), minValue, maxValue);
 
 			ImGui::TextColored(colDim, "%s", returnStringFromLang("ENTER_PRICE_FOR_DRN_ASSEMBLE").c_str());
 			ImGui::InputFloat("2##", &priceForT2);
 
 			priceSlider(returnStringFromLang("ENTER_PRICE_FOR_GOGGLES").c_str(),
-				"##p3", priceForGoggles1, getCost(drone.getBaseEquip()[6], drone), minValue, maxValue);
+				"##p3", priceForGoggles1, getCost(market.getBaseEquip()[6], market), minValue, maxValue);
 
 			priceSlider(returnStringFromLang("ENTER_PRICE_FOR_GOGGLES2").c_str(),
-				"##p4", priceForGoggles2, getCost(drone.getBaseEquip()[15], drone), minValue, maxValue);
+				"##p4", priceForGoggles2, getCost(market.getBaseEquip()[15], market), minValue, maxValue);
 
 			priceSlider(returnStringFromLang("ENTER_PRICE_FOR_CONTROLLER").c_str(),
-				"##p5", priceForController1, getCost(drone.getBaseEquip()[5], drone), minValue, maxValue);
+				"##p5", priceForController1, getCost(market.getBaseEquip()[5], market), minValue, maxValue);
 
 			priceSlider(returnStringFromLang("ENTER_PRICE_FOR_CONTROLLER2").c_str(),
-				"##p6", priceForController2, getCost(drone.getBaseEquip()[14], drone), minValue, maxValue);
+				"##p6", priceForController2, getCost(market.getBaseEquip()[14], market), minValue, maxValue);
 
 			priceForT2 = std::clamp(priceForT2, minValue, maxValue);
 
@@ -531,7 +548,6 @@ public:
 		ImGui::End();
 		popStyle();
 	}
-
 	void renderStatistickWin(){
 		if (!showStat) return;
 
@@ -544,7 +560,7 @@ public:
 
 			ImGui::Text("%s %d$", returnStringFromLang("STAT_P_FOR_DAY").c_str(), stat.purchasesForDay);
 			ImGui::Dummy({ 0.0f,5.0f });
-			ImGui::Text("%s %d$", returnStringFromLang("STAT_SFD_FOR_DAY").c_str(), stat.sallesForDay);
+			ImGui::Text("%s %d", returnStringFromLang("STAT_SFD_FOR_DAY").c_str(), stat.sallesForDay);
 			ImGui::Dummy({ 0.0f, 5.0f });
 			ImGui::Text("%s %d$", returnStringFromLang("STAT_L_FOR_DAY").c_str(), stat.losesForDay);
 			ImGui::Dummy({ 0.0f, 5.0f});
@@ -553,20 +569,36 @@ public:
 		ImGui::End();
 		popStyle();
 	} 
+	void openPopUp(){
+		if (ImGui::BeginPopupModal("Message", nullptr, ImGuiWindowFlags_AlwaysAutoResize)){
+    	ImGui::Text("Language config revovered successfully!");
 
-	void renderAll(FPS& fps, FPVDrone& drone, BuildingSettings& buildSettings,
+    	if (ImGui::Button("OK")) ImGui::CloseCurrentPopup();
+
+    	ImGui::EndPopup();
+	}
+	}
+	void renderAll(FPS& fps, MarketSystem& market, BuildingSettings& buildSettings,
 		Building& build, Sound& sound) {
-		renderMainWindow(fps, drone, buildSettings);
+		renderMainWindow(fps, market, buildSettings);
 		renderPerformanceWindow(fps);
-		renderPricesWindow(drone);
+		renderPricesWindow(market);
 		renderNamesWindow();
 		renderBalanceRatingWindow();
 		renderOtherWindow(build);
 		renderDevWindow(fps.deltaTime, sound);
 		renderStatistickWin();
+		openPopUp();
 
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
 
-		renderBuyingWindow(drone, buildSettings, spacing);
+		renderBuyingWindow(market, buildSettings, spacing);
+
+		if(recoveryStat){
+			recoveryLang();
+			recoveryStat = false;
+
+			ImGui::OpenPopup("Message");
+		}
 	}
 };
